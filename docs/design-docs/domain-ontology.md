@@ -4,7 +4,7 @@
 
 ## 1. 本体分类体系（Entity Taxonomy）
 
-整个电商 ERP 世界由 **6 大类本体** 构成，覆盖全部 61 张核心表与 9 大业务单据：
+整个电商 ERP 世界由 **6 大类本体** 构成，覆盖全部 70 张核心表与业务/财务单据体系：
 
 ### 1.1 主体与组织（Actors & Organizations）
 - **租户（`Tenant`）**：多租户 SaaS 最高数据隔离边界，持有财务月结锁账日 `accounting_lock_date`。
@@ -35,12 +35,14 @@
 - **批次预占（`InventoryReservation`）**：履约单通过 FEFO 锁定的具体正品批次明细。
 - **不可变库存成本流水（`InventoryTxn`）**：记录每次数量与成本的变动前后完整快照，仅允许红冲（`reversal_txn_id`）。
 - **不可变操作审计与冷归档（`AuditLog` / `AuditArchive`）**：全写兜底 + 高敏读留痕，每日归档至 OSS（`.jsonl.gz` + SHA-256 + WORM）。
+- **不可变外部资金/运费/广告账单与对账台账（`PlatformFundBill` / `CarrierFreightBill` / `AdSpendBill` / `ReconciliationRecord`）**：外部资金流、物流与广告投放只读凭证（API + 文件双轨防重），驱动订单/售后/包裹/供应商对账与实结毛利/净利固化。
 
 ### 1.5 驱动状态跃迁的 9 大核心单据（Documents）
 - **交易双层**：`PlatformOrder`（平台原始单）↔ `FulfillmentOrder`（内部履约单：`NORMAL_SALE` / `GIFT_ORDER` / `SAMPLE_ORDER` / `RESEND_ORDER`）
 - **仓配执行**：`PickingWave`（拣货波次单）→ `FulfillmentPackage`（发货包裹单，含实发批次明细、运单、运费与包材成本）
 - **售后双层**：`PlatformAfterSale`（平台原始售后单）↔ `InternalAfterSale`（内部售后处理单，含无主退货 `UNCLAIMED`、拦截、验货与换货/补发联动）
 - **库存作业**：`StockOrder`（统一出入库单：`IN` / `OUT`）、`StockTransferOrder`（仓间调拨与库内正次品转换单）、`StockCountOrder`（盘点单）
+- **财务对账（Phase 2 骨架）**：`BillImportBatch`（外部账单接入批次）、`OperatingExpenseBill`（其他经营与合作费用单）、`SupplierStatement`（供应商应付对账单）、`ReconciliationTask` / `ReconciliationDiff`（对账任务与差异核销工单）
 
 ### 1.6 横切维度（Cross-Cutting Dimensions）
 - **通用自定义标签（`BizTag`）**：租户内全员共享的多对多自由标记，覆盖全部 9 大单据 + 系统商品（`PRODUCT_SPU`/`PRODUCT_SKU`），支持单标/AND/OR/NOT 筛选与拆合单继承。
@@ -77,6 +79,13 @@ flowchart LR
         IB --- TXN
     end
 
+    subgraph 资金流与对账["财务对账层（Phase 2 骨架）"]
+        FB["PlatformFundBill / CarrierFreightBill / AdSpendBill\n只读外部账单（API+文件双轨防重）"]
+        SS["SupplierStatement & OperatingExpenseBill\n供应商应付 & 其他经营费用"]
+        PO & PAS & PK & SO --> REC["ReconciliationRecord & Diff\n对账核销与实结毛利/净利"]
+        FB & SS --> REC
+    end
+
     subgraph 横切治理["横切治理（全系统覆盖）"]
         TG["BizTag 自定义标签\n(9单据 + 系统商品)"]
         GP["BizGroup 多对多分组\n(平台/店铺/仓/品牌/商品)"]
@@ -91,7 +100,7 @@ flowchart LR
 以下 7 条公理为本系统的底层宪法，任何需求迭代、数据库变更与代码实现均不得违背：
 
 1. **租户边界公理**：一切业务本体与账本严格归属唯一 `Tenant`；仅系统级公共字典（`Platform`、`Carrier`、`PlatformCarrierMapping`、`Permission`）跨租户共享。
-2. **内外双层分离公理**：商品、订单、售后三大核心域均严格分离「平台线上层」与「内部系统层」；线上只读凭证忠实对账，内部作业自由拆合、验货与流转，互不污染。
+2. **内外双层分离公理**：商品、订单、售后及资金账单均严格分离「外部原始凭证层」与「内部作业/对账层」；线上订单、平台售后与外部资金/运费账单只读留痕，内部履约、验货与差异调账独立流转，互不污染。
 3. **单据驱动与不可变账本公理**：任何库存数量与成本变动必须由合法单据触发，并原子写入不可变流水 `InventoryTxn`；历史纠错只允许在未关账期写红冲流水，早于 `accounting_lock_date` 的账期永久冻结。
 4. **五维库存正交公理**：实物余额由 `(仓库, 库位, SKU, 批次, 正次品)` 五维唯一标识；`DEFECTIVE` 次品天然不参与 FEFO 销售分配且 `frozen_qty ≡ 0`；`frozen_qty` 专用于正品 `GOOD` 的临时不可售锁定。
 5. **历史快照固化公理**：下单/映射时的组合装 `bundle_bom_snapshot_json`、下单时 `mcn_org_id`、分摊金额 `allocated_paid_cents`、实发批次与出库成本 `cost_cents` 一旦固化永不随主档变更而漂移；重审、拆合单与售后退货一律只读快照。

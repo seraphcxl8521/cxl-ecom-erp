@@ -113,3 +113,25 @@
   - `QUALITY_CHANGE`（库内正转次 / 次转正，`from_warehouse_id == to_warehouse_id`）：`DRAFT` → `COMPLETED` 一步原子完成，扣减原质量与库位余额、增加目标质量与库位余额（正转次自动移至 `DEFAULT_DEFECT`，次转正回 `DEFAULT_PICK`），成对写入 `QUALITY_CHANGE_OUT` / `QUALITY_CHANGE_IN` 流水，严格沿用原 `batch_id` 与批次成本。
 - **盘点单防动态漂移（`stock_count_order`）**：MVP 采用静态盘点（盘点确认窗口锁定目标仓/SKU 出入库）或在确认瞬间重取实时 `physical_qty` 核对盈亏差异，禁止使用过期快照直接轧差导致在途发货被误算为盘亏。
 - **拣货波次单（`picking_wave`）**：`CREATED` → `PICKING`（关联履约单同步转 `PICKING`）→ `PICKED`（汇总拣货并按 `sort_no` 分播至各包裹打包）；波次中任一履约单遇平台退款或地址变更拦截时，剔除出波次并向移动端仓管高优提醒。
+
+---
+
+## 6. 账单接入与三域对账流转（Phase 2 `finance` 蓝图）
+
+1. **账单接入批次状态机（`bill_import_batch.status`）**：`PARSING` → `IMPORTED` / `PARTIAL_FAILED`；发现外部文件错发时，仅允许在账期晚于 `accounting_lock_date` 时置为 `VOIDED`（联动置位明细 `voided_batch_id = batch_id` 释放幂等唯一键，禁止物理删除）。
+2. **科目归一化兜底**：解析 `platform_fund_bill` 时按 `platform_fee_type_mapping` 翻译为标准 `std_fee_type`；遇平台新增未识别科目一律落 `UNMAPPED` 并自动生成 `reconciliation_diff(UNMAPPED_FEE)`，绝不丢账、不阻塞导入。
+3. **单据级对账状态机（`reconciliation_record.status`）**：
+   ```text
+   UNRECONCILED (未出账/待结算)
+     ├──▶ PARTIALLY_SETTLED (部分结算：如货款已结但跨月退款/佣金待结)
+     ├──▶ MATCHED           (差额在 tolerance_cents 容差内，自动平账并固化实结毛利)
+     └──▶ DIFF_PENDING      (金额不符、单边账或佣金/运费异常，生成 reconciliation_diff)
+            └──▶ RESOLVED   (财务核销/调账确认，受 accounting_lock_date 关账保护)
+   ```
+4. **三域核心对账规则**：
+   - **平台资金对账（`PLATFORM_FUND`）**：按 `platform_order_no` / `platform_refund_no` 聚合 `platform_fund_bill`，核对实收货款 vs `seller_receivable_cents`、实退 vs `platform_after_sale.refund_amount_cents`、实扣佣金/团长费 vs `platform_order_item` 双轨快照，归集平台扣点/手续费/运费险/小额打款；无单费用（广告/罚款/保证金）不强绑订单，归属店铺或 `live_session` 经营损益。
+   - **快递运费对账（`CARRIER_FREIGHT`）**：按 `waybill_no` 核对 `fulfillment_package.shipping_cost_cents` 与 `carrier_freight_bill.billed_freight_cents`，识别超重/重复计费/退件未减免，平账后回写 `fulfillment_package.actual_freight_cents`。
+   - **供应商应付对账（`SUPPLIER_AP`）**：按 `supplier_id × 账期` 拉取已确认的 `stock_order(PURCHASE_IN / PURCHASE_RETURN)` 生成 `supplier_statement`，经 `DRAFT` → `PENDING_CONFIRM` → `CONFIRMED` → `PARTIALLY_PAID` → `PAID` 闭环核算应付净额与开票状态。
+   - **广告与其他经营费用归集（防重复计费红线）**：
+     - `ad_spend_bill` 严格区分 `cash_spend_cents`（计入真实经营成本）与 `grant_spend_cents`（赠款/返点仅展示）；`platform_fund_bill` 中从店铺余额划转到广告账户的流水标记为 `std_fee_type = AD_RECHARGE`（资产内部调拨，**不计损益**），彻底避免「充值扣款 + 每日消耗」重复计费。
+     - `operating_expense_bill` 承载坑位费、MCN 保底、云仓仓租、软件费等，按 `allocation_scope + allocation_target_id` 及 `period_start..period_end` 归集到对应店铺、直播场次、达人或期间经营损益（P&L）。
