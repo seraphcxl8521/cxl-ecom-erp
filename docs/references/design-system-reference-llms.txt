@@ -1,0 +1,16 @@
+# Design System Reference (LLMs.txt)
+#
+# PC 管理端 UI：Ant Design Vue (Vue 3)
+# 内部移动端 UI：Wot Design Uni (uni-app Vue 3)
+#
+# 后续可将 Ant Design Vue 4.x 与 Wot Design Uni 的高频组件（Table/Form/Modal/Select/Upload/Scan）
+# 精简版 API 规范补充于此，减少 Agent 查错属性或混用 Vue 2 写法的概率。
+
+## PC 管理端（Ant Design Vue 4.x + Vue 3）
+- 表单校验使用 `a-form` + `rules` + `v-model:value`（注意 Vue 3 语法为 `v-model:value` / `v-model:open`，不再使用旧版 `v-model:visible`）。
+- 表格分页与筛选统一封装，大列表开启虚拟滚动或服务端分页。
+- 语义色规范：正常/已发货 `success`，待审/处理中 `processing`，异常拦截/库存不足 `warning` / `error`，已取消 `default`。
+
+## 内部移动端（Wot Design Uni + uni-app Vue 3）
+- 仅面向内部员工（微信小程序 + H5），避免引入不兼容微信小程序的 DOM 操作。
+- 扫码入出库/拣货页面优先使用 uni.scanCode，H5 环境提供手工输入/蓝牙扫码枪兜底。
