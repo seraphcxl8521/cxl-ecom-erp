@@ -22,7 +22,7 @@
    - **赠品统一复用 `product_sku` 与 FEFO 库存池**：不建独立赠品库存；MVP 支持**平台自带赠品 + 审单手工加赠**（含缺货策略 `BLOCK_ORDER`/`SKIP_GIFT`），`fulfillment_order_item` 预留 `gift_source = AUTO_RULE` 与 `gift_rule_id` 供 Phase 2 接入自动满赠/达人加赠规则引擎。
    - **批次与效期属性**：支持 SKU 级开关 `batch_enabled`、`expiry_enabled`、保质期天数 `shelf_life_days`、临期预警天数 `warning_days`、禁发天数 `forbid_sale_days`。
    - **线上商品与系统商品双层解耦**：`platform_product` / `platform_product_sku` 同步各店铺在售/下架链接、标题、主图、售价、商家编码 `outer_sku_code` 及库存回推开关/比例；`platform_sku_mapping` 将线上 SKU 绑定至系统内部 SKU（含组合装），支持按商家编码一键自动匹配、未映射预警，以及**通过映射关联系统商品的品牌、分类与自定义标签反查筛选线上商品**（无需给线上商品重复维护标签）。
-   - **带货达人与招商团长/MCN 档案**：维护 `creator`（达人主档）、`creator_platform_account`（跨平台达人账号映射，陌生达人拉单时自动建档、支持人工合并跨平台账号）与 `partner_org`（招商团长 / MCN 机构主档）。
+   - **带货达人、招商团长/MCN 与直播场次档案**：维护 `creator`（达人主档）、`creator_platform_account`（跨平台达人账号映射，陌生达人拉单时自动建档、支持人工合并跨平台账号）、`partner_org`（招商团长 / MCN 机构主档）与 `live_session`（直播场次/专场，归集坑位费、投流费与单场 ROI；直播专场独占库存一期通过 `VIRTUAL_EVENT` 虚拟活动仓 + 调拨单实现，二期扩展 `inventory_reservation(reservation_type = LIVE_QUOTA)` 零改库存主键）。
 5. **`channel-adapter`（渠道适配中心）**
    - 首批对接：**淘宝、抖店、微信小店**。
    - 职责：OAuth 授权与自动续期、Webhook 推送验签 + 定时增量兜底拉单（含达人/精选联盟/招商团长归因及预估佣金字段解析）、限流退避、收件人 PII 隐私解密、发货运单号回传平台。

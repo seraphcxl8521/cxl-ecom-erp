@@ -4,7 +4,7 @@
 
 ## 1. 本体分类体系（Entity Taxonomy）
 
-整个电商 ERP 世界由 **6 大类本体** 构成，覆盖全部 60 张核心表与 9 大业务单据：
+整个电商 ERP 世界由 **6 大类本体** 构成，覆盖全部 61 张核心表与 9 大业务单据：
 
 ### 1.1 主体与组织（Actors & Organizations）
 - **租户（`Tenant`）**：多租户 SaaS 最高数据隔离边界，持有财务月结锁账日 `accounting_lock_date`。
@@ -12,7 +12,7 @@
 - **权限体系（`Role` / `Permission` / `DataScope`）**：系统级菜单/按钮/接口权限目录树 + 角色功能权限 + 联动店铺/店铺组/仓库/仓库组/部门的数据权限。
 - **外部合作伙伴**：
   - **供应商（`Supplier`）**：货品采购与退供主体。
-  - **带货达人与合作机构（`Creator` / `PartnerOrg`）**：跨平台归一化达人主档 + 招商团长（`PROMOTION_LEADER`）与 MCN 机构（`MCN`）。
+  - **带货达人与合作机构（`Creator` / `PartnerOrg` / `LiveSession`）**：跨平台归一化达人主档 + 招商团长（`PROMOTION_LEADER`）与 MCN 机构（`MCN`）+ 直播场次/专场（`LiveSession`，归集坑位费、投流费与单场 ROI）。
   - **快递公司与合作网点（`Carrier` / `TenantCarrier`）**：系统级标准快递字典（含运单号正则）+ 租户私有合作网点与月结账号。
 
 ### 1.2 渠道与物理场域（Channels & Spaces）

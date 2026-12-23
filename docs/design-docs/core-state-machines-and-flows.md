@@ -35,6 +35,7 @@
 - `RULE_REVIEW`：命中租户自定义复核规则（如买家有留言、大额订单、高风险地区、指定大达人专场人工确认）。
 
 ### 1.2 组合装拆解与拆合单硬约束
+- **审单与锁库优先级（防预售单抢占现货导致逾期罚款）**：自动审单队列按「`is_presale = false`（现货）优先于预售单、`promised_ship_before ASC`（越临近平台承诺最晚发货时间越优先）」调度锁库；合单时新履约单的 `promised_ship_before` 取所有来源单中的最早截止时间；看板与移动端实时高亮即将超时的未发单。
 - **组合装快照与拆解**：订单明细映射为 `BUNDLE` SKU 时，立刻将当时的 `product_bundle_item` 配比与分摊权重冻结到 `platform_order_item.bundle_bom_snapshot_json`；生成/审核 `fulfillment_order` 时严格按该快照展开为子 SKU 明细行，并用 `MoneyAllocator`（最大余数法）将实付金额固化到子 SKU 的 `allocated_paid_cents`。后续即使运营修改 `product_bundle_item` 主档，已下单的重审、拆合单与售后退货一律以订单快照为准，**禁止回查当前主档 BOM**。
 - **拆合单前置条件**：只允许在 `PENDING_AUDIT` 或 `INTERCEPTED`（无预占锁）状态下执行；若已在 `ALLOCATED`，必须先释放全部预占回退到 `PENDING_AUDIT`。
 - **合单约束**：必须同租户、同仓库、同收件人盲索引（`receiver_phone_hash` + **`receiver_address_hash`** 一致，严禁用随机 IV 的 `*_cipher` 密文直接判等）；生成新履约单（`is_merged = true`），把参与合单的各来源履约单对应的 `platform_order_id` **取并集继承**写入新单的 `fulfillment_order_source`，原草稿履约单置为 `CANCELLED`。
