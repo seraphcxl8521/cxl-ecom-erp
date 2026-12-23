@@ -1,0 +1,37 @@
+# Spring Boot 3 + MyBatis-Plus + Sa-Token + Flyway Reference (LLMs.txt)
+#
+# 本项目后端核心框架约定摘要（供 Agent 编码前快速查阅）。
+
+## 版本与基线
+- Java 21 (LTS) + Spring Boot 3.x + Maven
+- 包名与命名空间使用 `jakarta.*`（Spring Boot 3 已从 `javax.*` 迁移）。
+
+## 数据库表公共字段与建模规范（全局硬约束）
+- **主键**：统一使用 `BIGINT` 全局雪花 ID（MyBatis-Plus `ASSIGN_ID`），禁止自增主键；Jackson 全局将 `Long` 序列化为 `String` 返回给前端，防 JS 精度丢失。
+- **创建/更新时间（全表必填）**：
+  - `created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)`
+  - `updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)`
+  - 即使 Append-Only 流水/审计表（如 `sys_audit_log`、`inventory_txn`）也统一保留这两个字段（业务层禁止 `UPDATE`，`updated_at` 始终等于 `created_at`）。
+- **4 个预留扩展字段（全表必填）**：
+  - `ext_bigint BIGINT NULL`、`ext_decimal DECIMAL(18,6) NULL`、`ext_varchar VARCHAR(256) NULL`、`ext_json JSON NULL`。
+- **逻辑删除**：需要软删除的主档/业务表统一使用 `deleted_at BIGINT NOT NULL DEFAULT 0`（`0` 为未删，删除写毫秒时间戳），配合租户内唯一索引 `(tenant_id, biz_code, deleted_at)` 防二次删除冲突；流水/原始单/审计表（`inventory_txn`、`platform_order`、`sys_audit_log`）禁止逻辑删除。
+- **乐观锁**：高并发争抢核心表（`inventory_balance`、`fulfillment_order`、`platform_shop`、`stock_in_order`）强制加 `version INT NOT NULL DEFAULT 0`，启用 `OptimisticLockerInnerInterceptor`。
+- **幂等唯一索引**：外部同步与异步消费表必须有数据库级唯一约束（如 `platform_order`、`(tenant_id, idempotency_key)` 流水键、`mq_consume_log`）。
+- **时间与效期类型**：时间戳统一 `DATETIME(3)`，MySQL / Docker / JVM 统一锁定 `Asia/Shanghai`（UTC+8）；生产日期/到期日一律使用 `DATE`。
+- **状态与枚举**：统一使用 `VARCHAR(32)` 语义码（如 `PENDING_AUDIT`、`SHIPPED`、`TAOBAO`），禁止魔法数字，保证审计日志 Diff 与 OSS 冷归档长期可读。
+- **PII 三列法**：收件人姓名/手机号/地址采用 `*_cipher`（AES 密文）+ `*_mask`（脱敏展示）+ `*_hash`（`HMAC-SHA256` 盲索引）三列存储。
+- **自动填充**：MyBatis-Plus 统一配置 `MetaObjectHandler` 自动填充 `createdAt`、`updatedAt`、`createdBy`、`updatedBy`，数据库默认值作兜底双保险。
+
+## MyBatis-Plus 多租户约定
+- 全局启用 `TenantLineInnerInterceptor`；配置无需隔离的系统表白名单（如 `sys_tenant`、平台元数据表）。
+- 复杂联表/统计 SQL 写在 XML 中，仍须显式校验 `tenant_id` 与逻辑删除条件。
+- 批量写入优先使用批次方法，禁止在循环内逐条执行 SQL。
+
+## Flyway 迁移约定
+- 迁移脚本存放于 `backend/src/main/resources/db/migration/`，命名：`V{版本号}__{描述}.sql`（双下划线）。
+- 已执行的历史迁移脚本严禁直接修改，所有表变更通过新增版本脚本推进。
+- 每次新增迁移后，通过脚本更新 `docs/generated/db-schema.md`。
+
+## Sa-Token 多端认证约定
+- 统一租户员工体系，登录时区分设备类型（`PC` / `MP_WEIXIN` / `H5`）。
+- 租户 ID 绑定在登录 Session 中，由统一拦截器注入线程上下文并在请求结束时清理，防止线程池复用串租户。

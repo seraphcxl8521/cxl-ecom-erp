@@ -1,0 +1,17 @@
+# RocketMQ 5.x Reference (LLMs.txt)
+#
+# 本项目 RocketMQ 5.x 使用与本地 Docker 部署约定（供 Agent 查阅）。
+
+## 5.x 核心特性使用场景
+- 顺序消息（FIFO）：按 `MessageGroup = "{tenantId}:{orderId}"` 保证同一订单支付/审单/发货/取消严格有序。
+- 延迟消息（Delay）：平台发货回传失败退避重试、审单超时提醒、Token 预刷新调度。
+- 事务消息（Transaction）：本地订单/库存落库与下游履约事件发布强一致。
+
+## 多租户与幂等约定
+- 所有消息自定义属性必须包含 `tenantId` 与 `traceId`；消费端先恢复租户与 MDC 上下文，结束时清理。
+- 消费者必须幂等（使用业务幂等键 + Redis/DB 去重），容忍重试与重复投递。
+- 超过最大重试次数进入死信队列（DLQ）的消息必须入库记录并告警，支持后台人工重放。
+
+## Docker 本地开发注意
+- 使用官方 `apache/rocketmq` 5.x 镜像，Broker 启动加 `--enable-proxy` 内嵌 Proxy，仅需 NameServer + Broker 两个核心容器。
+- 必须在 `broker.conf` 中设置 `brokerIP1` 为宿主机可达 IP，避免宿主机 Java 客户端连不上容器内网地址。

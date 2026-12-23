@@ -1,0 +1,12 @@
+# uni-app (Vue 3 + TypeScript + Vite) Reference (LLMs.txt)
+#
+# 本项目内部移动端（微信小程序 + H5）开发约定（供 Agent 查阅）。
+
+## 定位与平台
+- 仅服务于租户内部员工（仓库扫码、拣货、盘点、经营看板、异常单审批）。
+- 同一套 Vue 3 + TS 代码编译输出：微信小程序（`mp-weixin`）与 H5（`h5`）。
+
+## 跨端兼容红线
+- 禁止直接访问 `window` / `document` / `localStorage`；统一使用 `uni.request`、`uni.getStorageSync`、`uni.scanCode` 等标准 API。
+- 平台差异代码使用条件编译（`#ifdef MP-WEIXIN` / `#ifdef H5`），并尽量收敛到 `utils/platform.ts`。
+- 关注微信小程序主包 2MB 体积上限，业务模块按功能域拆分为 `subPackages`。
