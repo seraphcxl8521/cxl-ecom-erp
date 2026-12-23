@@ -16,6 +16,7 @@
 | `AfterSaleSyncAdapter` | 退款/退货单推送解析与增量拉取、退货物流单号同步 |
 | `PiiDecryptAdapter` | 受控按需解密收件人 PII（带配额保护与审计埋点） |
 | `WaybillProvider` | **Phase 2 预留**：电子面单取号与云打印；MVP 仅提供 `ManualWaybillProvider` |
+| `BillSyncAdapter` | **Phase 2 预留**：拉取平台资金/结算账单及外部广告投放平台消耗账单（巨量千川/万相台/腾讯广告等，支持 API 增量或大文件异步下载），统一转为标准账单 DTO 交由 `finance` 域落库与对账 |
 
 ---
 
@@ -53,3 +54,9 @@
 
 ### 3.5 开发与联调期 `MOCK` 渠道适配器
 - 在 `channel-adapter` 内置一套与真实适配器同构的 `MOCK` 驱动（开发/测试环境启用），支持一键生成含**组合装 + 效期 SKU + 带货达人 + 招商团长 + 退款拦截**的模拟三平台订单，确保在未拿到正式 ISV 线上资质/聚石塔环境前即可跑通全链路集成测试。
+
+### 3.6 资金账单双轨接入与防重策略（API 拉取 + Excel/CSV 导入）
+因淘宝/支付宝等平台常受资金 API 权限与历史天数限制，且快递月结单多为网点 Excel，账单接入采用 **API 自动拉取 + 文件导入双轨并行**，通过**三道防线**根治重复入账：
+1. **第一道防线（行级幂等唯一键）**：`platform_fund_bill` / `carrier_freight_bill` / `ad_spend_bill` 建立 `UNIQUE(tenant_id, 主体ID, bill_dedup_key, voided_batch_id)`；`bill_dedup_key` 优先取平台原生唯一账单流水号（API 与后台导出 CSV 一致），无原生流水号时按标准化业务指纹 `SHA-256` 计算，重复行自动 `SKIP` 并计入 `bill_import_batch.skipped_rows`。
+2. **第二道防线（店铺级账期水位线隔离）**：`platform_shop` 维护 `bill_sync_mode`（`API_ONLY`/`FILE_ONLY`/`HYBRID_CUTOFF`）与 `bill_api_start_date`；同一店铺同一账期原则上不混用 API 与文件导入（常见为水位线之前用 CSV 补录历史账，之后全走 API）。若导入文件的账期与已存在的 API 账期重叠，导入预校验阶段直接阻断告警，仅允许财务显式勾选「仅按幂等键补录缺失流水」后放行。
+3. **第三道防线（文件指纹与批次作废机制）**：`bill_import_batch.file_sha256` 拦截同文件重复上传；若外部网点发来更正版账单，严禁覆写历史明细，而是在未超过 `accounting_lock_date` 前整批作废旧批次（将旧批次明细 `voided_batch_id` 置为原 `batch_id` 以释放唯一索引）再导入新批次。

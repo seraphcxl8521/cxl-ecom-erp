@@ -47,8 +47,8 @@
 | Phase 2 模块 | 二期目标能力 | 一期必须前置落地的表结构 / 契约设计 |
 | :--- | :--- | :--- |
 | **1. 电子面单与云打印（`waybill`）** | 对接菜鸟、抖店、微信小店电子面单取号、模板管理、批量云打印、一单多包裹 | 1. 一期即拆分 `fulfillment_order`（履约单）与 `fulfillment_package`（包裹表），原生支持一单多包裹与合单单包裹。<br>2. `fulfillment_package` 预留 `waybill_source`（`MANUAL_SCAN`/`EXCEL_IMPORT`/`CAINIAO`/`DOUDIAN`/`WECHAT`）、`carrier_code`、`waybill_no`、`waybill_payload`（面单打印密文/模板 JSON）、`print_status`、`print_count`。<br>3. `channel-adapter` 定义统一 `WaybillProvider` SPI，一期仅实现手工/导入策略，二期直接插入三平台电子面单实现。 |
-| **2. 完整采购与供应商（`procurement`）** | 采购计划、采购单（PO）、多级审批、部分到货入库、供应商对账与退货 | 1. 一期即建正式的供应商主档表 `supplier`（而非自由文本字段），简易入库单强制关联 `supplier_id`。<br>2. 统一出入库单表 `stock_order` 预留 `source_type` 与 `source_order_id`（`direction = IN, biz_type = PURCHASE_ORDER`）；二期新增 `purchase_order` 后直接下推生成 `stock_order`，库存逻辑零改动。 |
-| **3. 财务与平台对账（`finance`）** | 淘宝/抖店/微信小店资金账单自动拉取、订单/达人/团长级毛利核算、达人佣金与团长服务费结算、坑位费分摊、快递运费与包材成本核对、应收应付 | 1. **成本快照从第一天记录**：`inventory_batch` 与每条 `inventory_txn`（入库/出库/退货）强制记录 `unit_cost` 与 `total_cost`，赠品/寄样/补发照常计提真实批次成本。<br>2. `platform_order` / `platform_order_item` 保留 `seller_receivable_cents`（含平台补贴）、完整金额拆解与**双轨佣金快照**（达人佣金 + 招商团长服务费 + 下单时 MCN 归属快照），并预留 `pit_fee_allocation_cents`（坑位费分摊）核算单笔真实毛利：`毛利 = 商家应收(扣退款) - 商品/赠品批次成本 - 快递运费 - 包材耗材成本 - 平台扣点 - 达人佣金 - 团长服务费 - 坑位费分摊`。<br>3. `fulfillment_package` 预留 `weight_grams`、`shipping_cost_cents` 与 `packaging_cost_cents`，直接对接二期运费与包材成本核算。 |
+| **2. 完整采购与供应商（`procurement`）** | 采购计划、采购单（PO）、多级审批、部分到货入库、供应商对账与退货 | 1. 一期即建正式的供应商主档表 `supplier`（而非自由文本字段），简易入库单强制关联 `supplier_id`。<br>2. 统一出入库单表 `stock_order` 预留 `source_type` 与 `source_order_id`（`direction = IN, biz_type = PURCHASE_ORDER`）；二期新增 `purchase_order` 后直接下推生成 `stock_order`，库存逻辑零改动。<br>3. 已前置落位供应商应付对账单骨架 `supplier_statement` / `supplier_statement_item`，一期简易采购入库与二期完整 PO 均可无缝归集对账。 |
+| **3. 财务与平台对账（`finance`）** | 淘宝/抖店/微信小店资金账单双轨接入、订单/售后/佣金/快递运费/供应商三域对账、差异核销、订单/达人/团长/直播场次真实毛利核算 | 1. **成本快照从第一天记录**：`inventory_batch` 与每条 `inventory_txn`（入库/出库/退货）强制记录 `unit_cost` 与 `total_cost`，赠品/寄样/补发照常计提真实批次成本。<br>2. **账单与对账骨架一次到位**：已完整设计 11 张 `finance` 表（`bill_import_batch`、`platform_fee_type_mapping`、`platform_fund_bill`、`carrier_freight_bill`、`ad_spend_bill`、`operating_expense_bill`、`supplier_statement`/`item`、`reconciliation_task`/`record`/`diff`）与 `BillSyncAdapter` SPI，支持 API + Excel/CSV 双轨接入与三道防重；涵盖平台资金、快递运费、广告投流（区分现金实耗与赠款消耗，防资金充值与消耗重算）、其他经营/合作费用（坑位费、MCN 保底、仓租、软件费）与供应商应付对账。<br>3. **双口径毛利演进**：`platform_order` / `platform_order_item` 保留 `seller_receivable_cents` 与双轨佣金快照，`fulfillment_package` 预留 `shipping_cost_cents`（预估）与 `actual_freight_cents`（实付）及 `packaging_cost_cents`；发货即得预估毛利，对账平账后在 `reconciliation_record` 固化实结真实毛利。 |
 | **4. 精细化 WMS（`wms`）** | 多库位/货架管理、上架推荐、波次拣货策略、PDA 复核与库内移位 | 1. 一期即建库位表 `warehouse_location`，每个仓库初始化时自动生成默认库位（如 `DEFAULT_PICK` 良品区、`DEFAULT_DEFECT` 次品区、`DEFAULT_RECEIVE` 收货暂存区）。<br>2. 库存余额表核心唯一键从第一天定为 `(tenant_id, warehouse_id, location_id, sku_id, batch_id, stock_quality)`。<br>3. MVP 界面隐藏库位选择（默认落 `DEFAULT_PICK` / `DEFAULT_DEFECT`）保持极简体验；二期开启多库位管理时**库存表零迁移**。 |
 | **5. 经营报表中心（`analytics`）** | 多维销售看板、SKU 动销/滞销、临期风险统计、店铺/渠道/分组/标签利润分析 | 1. 一期通过 RocketMQ 发布标准化领域事件（`OrderSynced`、`OrderShipped`、`InventoryChanged`、`AfterSaleCompleted`）。<br>2. 所有核心业务单据强制保留标准业务时间字段（`paid_at`、`approved_at`、`shipped_at`、`completed_at`），二期消费事件或查 RDS 只读库生成日汇总表（`rpt_*`），不拖慢主交易库。<br>3. **多归属分组与多标签统计口径约定**：因 `biz_group_rel` 与 `biz_tag_rel` 均为多对多关系，各分组/标签行展示独立口径小计；**计算总计行或跨组汇总时严禁直接累加各组小计**，必须按业务主键（如 `order_id`/`sku_id`）去重后聚合，并在报表界面与导出文件表头显式注明「多归属口径，分组小计之和可能大于去重总计」。 |
 
@@ -69,10 +69,18 @@ fulfillment_order (内部履约单，组合装已拆解为子 SKU；支持 NORMA
 fulfillment_package (包裹 + 运单来源 + 称重/运费 + 电子面单载荷预留)
 
 supplier ──▶ [Phase 2: purchase_order] ──▶ stock_order (direction=IN/OUT, biz_type, source_order_id)
-                                                 │
-                                                 ▼
-warehouse ──▶ warehouse_location (一期默认库位) ──▶ inventory_balance (仓 × 库位 × SKU × 批次 × 正次品)
-                                                 ▲
-                                                 │ 所有变动必写
-                                           inventory_txn (不可变流水 + unit_cost 成本快照)
+                                                 │                     │
+                                                 ▼                     ▼
+warehouse ──▶ warehouse_location ──▶ inventory_balance       supplier_statement (+ item)
+                                           ▲                       (供应商应付对账)
+                                           │ 所有变动必写
+                                     inventory_txn (不可变流水 + unit_cost 成本快照)
+
+[Phase 2: finance 账单接入与财务对账]
+bill_import_batch (API / Excel 双轨防重)
+   ├──▶ platform_fund_bill (只读) ──▶ 对账 platform_order / platform_after_sale ──┐
+   ├──▶ carrier_freight_bill (只读) ─▶ 对账 fulfillment_package ─────────────────┼─▶ reconciliation_record & diff
+   ├──▶ ad_spend_bill (只读，现金实耗) ──▶ 归集店铺/场次/达人/SKU 经营净利 ──────┤    (差异核销 + 实结毛利/净利)
+   └──▶ operating_expense_bill (坑位/仓租/软件等) ──▶ 归集经营损益 ──────────────┤
+                                       supplier_statement ───────────────────────┘
 ```

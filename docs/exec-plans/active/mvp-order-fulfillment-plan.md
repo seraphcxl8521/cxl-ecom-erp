@@ -35,7 +35,7 @@
 - **交付物**：
   - `deploy/docker-compose.yml`（MySQL 8 + Redis 7 + RocketMQ 5.x 内嵌 Proxy + MinIO + Nginx）及 MySQL 每日备份脚本模板。
   - `backend/`：Java 21 + Spring Boot 3 + Maven 模块化单体骨架（配好 MyBatis-Plus、Flyway、Redisson、RocketMQ 5.x、Sa-Token、SpringDoc OpenAPI 3、FastExcel、S3 客户端、Jackson `Long→String`）。
-  - Flyway `V1__init_*.sql` 落地 61 张核心表 + 自动生成 `docs/generated/db-schema.md` 的脚本。
+  - Flyway `V1__init_*.sql` 落地 70 张核心表 + 自动生成 `docs/generated/db-schema.md` 的脚本。
   - `web/`（Vue 3 + TS + Vite + Pinia + Ant Design Vue）与 `mobile/`（uni-app Vue 3 + TS + Wot Design Uni）基础工程与统一 HTTP/鉴权封装。
 - **验证标准**：
   - `docker compose up -d` 全部容器健康；

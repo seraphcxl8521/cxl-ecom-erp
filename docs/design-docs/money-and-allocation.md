@@ -42,4 +42,7 @@
 - **商家应收区分平台补贴**：`platform_order` 与 `platform_order_item` 同时保留 `buyer_paid_cents`（买家实付）与 `seller_receivable_cents`（商家应收 = 买家实付 + 平台补贴券），毛利核算以商家应收（扣除退款后）为收入基数。
 - **耗材（`CONSUMABLE`）成本**：支持两种租户模式——开启耗材库存管理时，打包自动扣减 `CONSUMABLE` SKU 批次库存并按实扣成本汇总写入 `fulfillment_package.packaging_cost_cents`；未开启时允许按包材方案估算或手工录入 `packaging_cost_cents`。
 - **赠品、寄样单与补发单**：同单赠品（`is_gift = true`）、独立赠品单（`GIFT_ORDER`）、达人寄样单（`SAMPLE_ORDER`）、售后补发单（`RESEND_ORDER`）实付收入为 `0`，出库时**照常按 FEFO 真实批次计提商品成本、运费与包材成本**；其中通过 `source_fulfillment_order_id` 关联原主履约单的 `GIFT_ORDER` 与 `RESEND_ORDER`，其商品、运费与包材成本在毛利核算时自动归集回原订单，确保单笔订单与达人维度毛利无隐藏损耗。
-- **财务月结锁账**：`sys_tenant.accounting_lock_date` 为租户关账截止日；单据业务日期早于或等于锁账日的，严禁修改、反审或补录历史单据，任何纠错一律在当前未关账期间生成红冲调整流水。
+- **财务月结锁账**：`sys_tenant.accounting_lock_date` 为租户关账截止日；单据业务日期早于或等于锁账日的，严禁修改、反审、补录历史单据或作废对应账期的 `bill_import_batch` / 调整已关账 `reconciliation_diff`，任何纠错一律在当前未关账期间生成红冲或调账流水。
+- **双口径毛利与对账容差**：
+  - **预估毛利**：发货即算，以 `seller_receivable_cents`（扣已确认退款）、预估达人/团长佣金、实扣批次商品/赠品成本、包材成本及预估运费 `shipping_cost_cents` 核算。
+  - **实结真实毛利与经营净利**：`reconciliation_record` 核对 `platform_fund_bill` 与 `carrier_freight_bill` 平账（差额在 `tolerance_cents` 容差内）或差异核销后，用账单实收、实退、平台扣点/手续费/运费险/小额打款、实扣佣金及实付运费 `actual_freight_cents` 覆盖固化订单级毛利；广告投放（仅计 `ad_spend_bill.cash_spend_cents`，店铺资金账单里的 `AD_RECHARGE` 划转不计损益以防重复计费）及其他经营费用（`operating_expense_bill`，含坑位费、MCN 保底、仓租、软件费等）按归属维度与期间汇总计算店铺/直播场次/达人/经营期间净利。
