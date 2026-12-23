@@ -10,6 +10,7 @@
   - 以 `total_cost_cents`（`BIGINT` 分）为账务唯一真相源。
   - 展示或单价参考字段可使用 `DECIMAL(18,6)`（避免采购大批量单价除不尽导致累乘漂移）。
   - 批次分次出库成本按 `批次剩余总成本 × 本次出库数 / 批次剩余数` 计算，最后一件出库直接取全部剩余总成本，严格满足：`总入库成本 = 剩余库存成本 + 累计出库成本`。
+  - 退货入库（含归零批次重入）成本按降级链取值：`原包裹 fulfillment_package_item.cost_cents 按件折算` → `inventory_batch.init_unit_cost_decimal` → `product_sku.ref_cost_cents`，禁止用 `total_cost_cents / physical_qty` 引发除零异常。
 
 ## 2. 统一分摊算法
 
@@ -35,3 +36,10 @@
 2. **零权重降级链**：默认按金额权重分摊；若总权重为 `0`（如全额赠品单分摊运费），自动降级按数量（`qty`）权重分摊；若仍为 `0` 则按行数均分。
 3. **分摊结果落库快照**：订单入库、组合装拆解、入出库记账与费用归账时，将分摊结果与分摊基数**直接落库固化**；后续退款、报表与对账只读快照，禁止动态重算。
 4. **总和守恒断言**：`MoneyAllocator` 执行前后必须校验 `sum(allocated) == total_cents`（含负数冲销场景），不满足直接抛出领域异常阻断提交。
+
+## 4. 订单收入、平台补贴、耗材与赠品/寄样/补发成本口径
+
+- **商家应收区分平台补贴**：`platform_order` 与 `platform_order_item` 同时保留 `buyer_paid_cents`（买家实付）与 `seller_receivable_cents`（商家应收 = 买家实付 + 平台补贴券），毛利核算以商家应收（扣除退款后）为收入基数。
+- **耗材（`CONSUMABLE`）成本**：支持两种租户模式——开启耗材库存管理时，打包自动扣减 `CONSUMABLE` SKU 批次库存并按实扣成本汇总写入 `fulfillment_package.packaging_cost_cents`；未开启时允许按包材方案估算或手工录入 `packaging_cost_cents`。
+- **赠品、寄样单与补发单**：同单赠品（`is_gift = true`）、独立赠品单（`GIFT_ORDER`）、达人寄样单（`SAMPLE_ORDER`）、售后补发单（`RESEND_ORDER`）实付收入为 `0`，出库时**照常按 FEFO 真实批次计提商品成本、运费与包材成本**；其中通过 `source_fulfillment_order_id` 关联原主履约单的 `GIFT_ORDER` 与 `RESEND_ORDER`，其商品、运费与包材成本在毛利核算时自动归集回原订单，确保单笔订单与达人维度毛利无隐藏损耗。
+- **财务月结锁账**：`sys_tenant.accounting_lock_date` 为租户关账截止日；单据业务日期早于或等于锁账日的，严禁修改、反审或补录历史单据，任何纠错一律在当前未关账期间生成红冲调整流水。

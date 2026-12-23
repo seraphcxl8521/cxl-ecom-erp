@@ -35,7 +35,7 @@
 - **交付物**：
   - `deploy/docker-compose.yml`（MySQL 8 + Redis 7 + RocketMQ 5.x 内嵌 Proxy + MinIO + Nginx）及 MySQL 每日备份脚本模板。
   - `backend/`：Java 21 + Spring Boot 3 + Maven 模块化单体骨架（配好 MyBatis-Plus、Flyway、Redisson、RocketMQ 5.x、Sa-Token、SpringDoc OpenAPI 3、FastExcel、S3 客户端、Jackson `Long→String`）。
-  - Flyway `V1__init_*.sql` 落地 39 张核心表 + 自动生成 `docs/generated/db-schema.md` 的脚本。
+  - Flyway `V1__init_*.sql` 落地 60 张核心表 + 自动生成 `docs/generated/db-schema.md` 的脚本。
   - `web/`（Vue 3 + TS + Vite + Pinia + Ant Design Vue）与 `mobile/`（uni-app Vue 3 + TS + Wot Design Uni）基础工程与统一 HTTP/鉴权封装。
 - **验证标准**：
   - `docker compose up -d` 全部容器健康；
@@ -44,10 +44,10 @@
 
 ### M1：多租户底座、IAM 权限、金额分摊工具与严格审计归档
 - **交付物**：
-  - `tenant-iam`：租户初始化、员工账号、RBAC 功能权限、店铺/仓库数据权限、PC + 移动端统一登录与设备管理。
+  - `tenant-iam`：租户初始化、树形部门（`sys_dept`）、员工账号、系统权限目录树（`sys_permission`）、RBAC 功能权限、店铺/店铺组/仓库/仓库组/部门数据权限、PC + 移动端统一登录与设备管理。
   - 公共能力：`MoneyAllocator`（最大余数法 + 累计倒挤 + 上限裁剪 + 零权重降级）、PII 三列加解密与盲索引工具。
   - `audit-log`：`@AuditLog` + 全局写请求兜底拦截器、高敏同步落库 + 普通异步批量落库、每日 `02:00` 归档 `.jsonl.gz` + `.manifest.json` 到 MinIO/S3 与后台查证接口。
-  - `job-export`：FastExcel 异步导入导出任务框架与下载接口。
+  - `job-export` & `biz-tag` & `biz-group`：FastExcel 异步导入导出任务框架与下载接口；全单据与系统商品通用自定义标签管理、批量打标/去标与单标/AND/OR/NOT 高效筛选；支持平台/店铺/仓库/品牌/系统商品的树形多对多通用分组管理。
 - **验证标准**：
   - 多租户隔离集成测试通过（租户 A 无法读/改租户 B 数据，前端伪造 `tenant_id` 无效）；
   - `MoneyAllocator` 单元测试覆盖尾差、上限裁剪、零权重与多次部分退款累计倒挤 100% 通过；
@@ -55,8 +55,8 @@
 
 ### M2：商品/组合装、批次效期档案、仓库/供应商与简易入库
 - **交付物**：
-  - `product`：SPU/SKU（含组合装 BOM、批次/效期规则）、平台商品映射、`partner_org`（招商团长/MCN）、`creator` & `creator_platform_account`。
-  - `inventory`：供应商/仓库/默认库位自动初始化、简易入库单（含成本与批次/生产/到期日）、盘点单、不可变成本流水 `inventory_txn`、每日临期预警与过禁发期自动冻结任务。
+  - `product`：品牌主档、多级商品分类、系统 SPU/SKU（含组合装 BOM、批次/效期规则）、线上商品档案（`platform_product`/`platform_product_sku`）与映射、`partner_org`（招商团长/MCN）、`creator` & `creator_platform_account`。
+  - `inventory`：供应商/仓库/默认库位自动初始化、统一出入库单（`stock_order`，含简易采购入库与过期销毁/破损报损/其他出库）、仓间调拨单、盘点单、不可变成本流水 `inventory_txn`、每日临期预警与过禁发期自动冻结任务。
   - PC 管理端对应页面 + 内部移动端扫码盘点/入库核对页。
 - **验证标准**：
   - 简易入库单确认后准确生成 `inventory_batch`、`inventory_balance`、`inventory_txn` 且成本守恒；
@@ -64,7 +64,7 @@
 
 ### M3：渠道适配骨架 + `MOCK` 驱动、订单审单拆合单与 FEFO 锁库
 - **交付物**：
-  - `channel-adapter`：6 个统一 SPI、`platform_shop`、`channel_sync_cursor` 与内置 `MOCK` 渠道驱动（可一键生成含组合装、效期 SKU、达人/团长/MCN 归因与双轨佣金的模拟三平台订单）。
+  - `channel-adapter`：系统级平台与快递主档（`sys_platform`、`sys_carrier`、`sys_platform_carrier_mapping`）、租户快递网点（`tenant_carrier`）、6 个统一 SPI、`platform_shop`、`channel_sync_cursor` 与内置 `MOCK` 渠道驱动（可一键生成含组合装、效期 SKU、达人/团长/MCN 归因与双轨佣金的模拟平台订单）。
   - `order`：平台原始单只读入库、达人自动建档、履约单生成与组合装拆解分摊、4 类异常拦截、无预占态拆合单、FEFO 防死锁批次预占与释放。
   - PC 端审单工作台（支持按店铺、达人、团长、异常原因筛选、拆合单、查看脱敏/审计明文 PII）。
 - **验证标准**：
@@ -73,8 +73,8 @@
 
 ### M4：拣货发货、运单导入/扫码出库、异步回传与基础售后退货
 - **交付物**：
-  - `fulfillment`：拣货单、PC FastExcel 批量导入运单号、PC/移动端扫码核对批次与录入运单号、确认出库实扣库存与批次成本、RocketMQ 事务消息 + 延迟退避重试异步回传平台与失败队列一键重推。
-  - `after-sale`：退款推送实时拦截（未发货直接取消/挂起并向移动端发防误发提醒）、已发货退货移动端扫码验货区分良品/次品回库。
+  - `fulfillment`：拣货波次单（支持单品/多品/达人专场波次）、PC FastExcel 批量导入运单号、PC/移动端扫码核对批次与录入运单号、确认出库实扣库存与批次成本、RocketMQ 事务消息 + 延迟退避重试异步回传平台与失败队列一键重推。
+  - `after-sale`：平台原始售后单（只读）与内部售后单双层分离，支持退款推送实时拦截、无平台单手工补发/换货、已发货退货移动端扫码验货区分良品/次品/缺件回库并联动 `RESEND_ORDER`。
 - **验证标准**：
   - 端到端自动化集成测试全绿：简易入库 → Mock 拉单 → 审单 FEFO → 扫码/导入运单出库 → 异步回传成功与限流延迟重试 → 退款拦截与退货良品/次品回库（全程库存与成本账实一致）。
 

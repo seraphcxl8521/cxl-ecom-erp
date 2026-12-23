@@ -15,7 +15,7 @@
 - **4 个预留扩展字段（全表必填）**：
   - `ext_bigint BIGINT NULL`、`ext_decimal DECIMAL(18,6) NULL`、`ext_varchar VARCHAR(256) NULL`、`ext_json JSON NULL`。
 - **逻辑删除**：需要软删除的主档/业务表统一使用 `deleted_at BIGINT NOT NULL DEFAULT 0`（`0` 为未删，删除写毫秒时间戳），配合租户内唯一索引 `(tenant_id, biz_code, deleted_at)` 防二次删除冲突；流水/原始单/审计表（`inventory_txn`、`platform_order`、`sys_audit_log`）禁止逻辑删除。
-- **乐观锁**：高并发争抢核心表（`inventory_balance`、`fulfillment_order`、`platform_shop`、`stock_in_order`）强制加 `version INT NOT NULL DEFAULT 0`，启用 `OptimisticLockerInnerInterceptor`。
+- **乐观锁**：高并发争抢核心表（`inventory_balance`、`fulfillment_order`、`platform_shop`、`stock_order`、`stock_transfer_order`、`picking_wave`、`internal_after_sale`）强制加 `version INT NOT NULL DEFAULT 0`，启用 `OptimisticLockerInnerInterceptor`。
 - **幂等唯一索引**：外部同步与异步消费表必须有数据库级唯一约束（如 `platform_order`、`(tenant_id, idempotency_key)` 流水键、`mq_consume_log`）。
 - **时间与效期类型**：时间戳统一 `DATETIME(3)`，MySQL / Docker / JVM 统一锁定 `Asia/Shanghai`（UTC+8）；生产日期/到期日一律使用 `DATE`。
 - **状态与枚举**：统一使用 `VARCHAR(32)` 语义码（如 `PENDING_AUDIT`、`SHIPPED`、`TAOBAO`），禁止魔法数字，保证审计日志 Diff 与 OSS 冷归档长期可读。
@@ -23,7 +23,7 @@
 - **自动填充**：MyBatis-Plus 统一配置 `MetaObjectHandler` 自动填充 `createdAt`、`updatedAt`、`createdBy`、`updatedBy`，数据库默认值作兜底双保险。
 
 ## MyBatis-Plus 多租户约定
-- 全局启用 `TenantLineInnerInterceptor`；配置无需隔离的系统表白名单（如 `sys_tenant`、平台元数据表）。
+- 全局启用 `TenantLineInnerInterceptor`；配置无需隔离的系统表白名单（`sys_tenant`、`sys_permission`、`sys_platform`、`sys_carrier`、`sys_platform_carrier_mapping`）。
 - 复杂联表/统计 SQL 写在 XML 中，仍须显式校验 `tenant_id` 与逻辑删除条件。
 - 批量写入优先使用批次方法，禁止在循环内逐条执行 SQL。
 

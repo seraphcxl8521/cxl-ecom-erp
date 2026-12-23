@@ -10,7 +10,7 @@
 | [audit-log-and-oss-archive.md](./audit-log-and-oss-archive.md) | 严格用户操作审计日志与每日 OSS 归档设计 | Active | 2026-12-23 |
 | [module-architecture-and-phase2-readiness.md](./module-architecture-and-phase2-readiness.md) | MVP 8 模块划分与 Phase 2（电子面单/采购/财务/WMS/报表）前置兼容设计 | Active | 2026-12-23 |
 | [money-and-allocation.md](./money-and-allocation.md) | 全局金额（BIGINT 分）与确定性分摊规范 | Active | 2026-12-23 |
-| [database-ddl-blueprint.md](./database-ddl-blueprint.md) | 核心数据库表结构蓝图（39 表，含 MVP 与 Phase 2 前置兼容字段） | Active | 2026-12-23 |
+| [database-ddl-blueprint.md](./database-ddl-blueprint.md) | 核心数据库表结构蓝图（60 表，含 MVP 与 Phase 2 前置兼容字段） | Active | 2026-12-23 |
 | [core-state-machines-and-flows.md](./core-state-machines-and-flows.md) | 核心状态机与异常流转（审单拆合单、FEFO 锁库、运单回传、退货拦截） | Active | 2026-12-23 |
 | [channel-adapter-design.md](./channel-adapter-design.md) | 淘宝 / 抖店 / 微信小店渠道适配设计（授权、拉单、归因、PII、Mock） | Active | 2026-12-23 |
 

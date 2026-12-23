@@ -6,7 +6,7 @@
 
 `channel-adapter` 是全仓库**唯一允许依赖外部电商平台 SDK、签名算法与原始协议字段**的模块。所有外部报文必须在适配器内转换为内部标准 DTO 后，再交由 `order` / `after-sale` / `product` 领域处理。
 
-核心 SPI 接口（按 `PlatformType = TAOBAO | DOUDIAN | WECHAT_SHOP` 路由）：
+核心 SPI 接口（通过系统级平台主档 `sys_platform` 将业务 `platform_code` 如 `TAOBAO` / `TMALL` / `DOUDIAN` / `WECHAT_SHOP` / `OFFLINE` 映射到底层 `adapter_code` 路由，如淘宝与天猫共用 `TAOBAO_TOP` 适配器）：
 
 | SPI 接口 | 核心职责 |
 | :--- | :--- |
@@ -49,7 +49,7 @@
 - Phase 2 接入电子面单后，优先直接传递平台密文/`oaid` 取号，实现发货全程不接触明文。
 
 ### 3.4 快递公司编码统一映射
-- 维护系统内置的标准快递编码字典（`SF`/`ZTO`/`YTO`/`YD`/`STO`/`JD`/`EMS` 等）与三平台快递代码的映射配置，仓管录入/导入运单号只认内部标准快递码，由 `FulfillmentSyncAdapter` 自动翻译为目标平台编码。
+- 通过系统级表 `sys_platform_carrier_mapping` 维护内部标准快递编码（`SF`/`ZTO`/`YTO`/`YD`/`STO`/`JD`/`EMS` 等）与各平台快递代码的映射，仓管录入/导入运单号只认内部标准快递码，由 `FulfillmentSyncAdapter` 自动翻译为目标平台编码。
 
 ### 3.5 开发与联调期 `MOCK` 渠道适配器
 - 在 `channel-adapter` 内置一套与真实适配器同构的 `MOCK` 驱动（开发/测试环境启用），支持一键生成含**组合装 + 效期 SKU + 带货达人 + 招商团长 + 退款拦截**的模拟三平台订单，确保在未拿到正式 ISV 线上资质/聚石塔环境前即可跑通全链路集成测试。
