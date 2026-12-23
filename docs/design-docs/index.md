@@ -7,6 +7,7 @@
 | 文档 | 主题 | 状态 | 最后验证 |
 | :--- | :--- | :--- | :--- |
 | [core-beliefs.md](./core-beliefs.md) | Agent-first 核心工程信念与约束 | Active | 2026-12-23 |
+| [domain-ontology.md](./domain-ontology.md) | 领域本体论（6 大类本体、关系拓扑图与 7 条不可违背公理） | Active | 2026-12-23 |
 | [audit-log-and-oss-archive.md](./audit-log-and-oss-archive.md) | 严格用户操作审计日志与每日 OSS 归档设计 | Active | 2026-12-23 |
 | [module-architecture-and-phase2-readiness.md](./module-architecture-and-phase2-readiness.md) | MVP 8 模块划分与 Phase 2（电子面单/采购/财务/WMS/报表）前置兼容设计 | Active | 2026-12-23 |
 | [money-and-allocation.md](./money-and-allocation.md) | 全局金额（BIGINT 分）与确定性分摊规范 | Active | 2026-12-23 |
